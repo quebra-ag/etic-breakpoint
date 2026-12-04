@@ -803,7 +803,7 @@ details[open] > summary .plus::after { transform: rotate(0deg); }
 .scope-lock:hover { transform: scale(1.06); }
 .scope-lock:focus-visible { outline: 2px solid var(--tertiary); outline-offset: 3px; }
 .scope-card--locked .scope-status { color: var(--muted); max-width: 22ch; }
-.scope-locked-body { margin-top: 4px; }
+.scope-locked-body:not([hidden]) { margin-top: 14px; display: flex; flex-direction: column; gap: 14px; }
 .scope-locked-body .scope-title { font-size: 1.3rem; color: var(--text); }
 .scope-locked-body .scope-text, .scope-locked-body .scope-cond { color: var(--muted); }
 
