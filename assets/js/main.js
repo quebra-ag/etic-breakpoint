@@ -8,44 +8,39 @@
   var $ = function (s, c) { return (c || document).querySelector(s); };
   var $$ = function (s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); };
 
-  /* ---------- Menu ---------- */
-  var header = $(".header");
-  var nav = $("#nav");
-  var burger = $(".burger");
-  function closeNav() {
-    nav.classList.remove("is-open");
-    burger.setAttribute("aria-expanded", "false");
-    burger.setAttribute("aria-label", "Abrir menu");
+  /* ---------- Menu mobile (sanduíche) ---------- */
+  var navEl = $("#nav"), burger = $(".burger");
+  if (navEl && burger) {
+    function closeNav() {
+      navEl.classList.remove("is-open");
+      burger.setAttribute("aria-expanded", "false");
+      burger.setAttribute("aria-label", "Abrir menu");
+    }
+    burger.addEventListener("click", function () {
+      var open = navEl.classList.toggle("is-open");
+      burger.setAttribute("aria-expanded", String(open));
+      burger.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+    });
+    navEl.addEventListener("click", function (e) { if (e.target.closest("a")) closeNav(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNav(); });
   }
-  burger.addEventListener("click", function () {
-    var open = nav.classList.toggle("is-open");
-    burger.setAttribute("aria-expanded", String(open));
-    burger.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
-  });
-  nav.addEventListener("click", function (e) { if (e.target.closest("a")) closeNav(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNav(); });
 
-  /* ---------- Barra de progresso, tema do header e link ativo ---------- */
-  var progress = $(".progress");
-  var dark = $("#breakpoint");
-  var links = $$(".nav a[href^='#']");
-  var targets = links.map(function (a) { return $(a.getAttribute("href")); });
-  var ticking = false;
+  /* ---------- Barra de progresso, navegação ativa (padrão Vexty) ---------- */
+  var bar = $("#progress");
+  var navs = $$("[data-nav]"), terrs = $$("[data-terr]");
+  var subs = $$("[data-sub]"), blocks = $$("[data-block]");
   function onScroll() {
-    ticking = false;
-    var y = window.scrollY;
-    var max = doc.scrollHeight - window.innerHeight;
-    progress.style.transform = "scaleX(" + (max > 0 ? y / max : 0) + ")";
-    header.classList.toggle("is-scrolled", y > 8);
-    var r = dark.getBoundingClientRect();
-    var h = header.offsetHeight;
-    header.classList.toggle("theme-dark", r.top <= h / 2 && r.bottom > h / 2);
-    var current = -1;
-    targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top <= h + 40) current = i; });
-    links.forEach(function (a, i) { a.classList.toggle("is-active", i === current); });
+    var h = doc, max = h.scrollHeight - h.clientHeight;
+    if (bar) bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, h.scrollTop / max) : 0) + ")";
+    var y = window.innerHeight * 0.35, cur = "", sub = "";
+    terrs.forEach(function (t) { var r = t.getBoundingClientRect(); if (r.top <= y && r.bottom > y) cur = t.dataset.terr; });
+    navs.forEach(function (a) { a.classList.toggle("is-active", a.dataset.nav === cur); });
+    blocks.forEach(function (b) { var r = b.getBoundingClientRect(); if (r.top <= y + 40 && r.bottom > y) sub = b.id; });
+    subs.forEach(function (a) { a.classList.toggle("is-active", a.dataset.sub === sub); });
   }
+  var ticking = false;
   window.addEventListener("scroll", function () {
-    if (!ticking) { ticking = true; requestAnimationFrame(onScroll); }
+    if (!ticking) { ticking = true; requestAnimationFrame(function () { onScroll(); ticking = false; }); }
   }, { passive: true });
   window.addEventListener("resize", onScroll);
   onScroll();
@@ -67,7 +62,7 @@
     $$(".reveal", group).forEach(function (el, i) { el.style.setProperty("--delay", (i % 6) * 0.07 + "s"); });
   });
 
-  /* ---------- Realce cruzado (ecossistema e território) ---------- */
+  /* ---------- Realce cruzado (ecossistema e território aninhado) ---------- */
   function linkHighlight(rootSel, itemSel, attr) {
     var root = $(rootSel);
     if (!root) return;
@@ -88,17 +83,9 @@
       item.addEventListener("click", on);
     });
   }
-  linkHighlight(".eco", "[data-layer]", "data-layer");
-  linkHighlight(".terr", "[data-dim]", "data-dim");
+  linkHighlight(".terr-nest", "[data-dim]", "data-dim");
 
-  /* ---------- Navegação dos tópicos da proposta ---------- */
-  $$(".stepnav a").forEach(function (a) {
-    a.addEventListener("click", function () {
-      var t = $(a.getAttribute("href"));
-      if (t && t.tagName === "DETAILS") t.open = true;
-    });
-  });
-  /* abre o <details> quando a âncora aponta para ele */
+  /* abre o <details> quando a âncora aponta para ele (ex.: Pontos a observar) */
   function openFromHash() {
     var t = location.hash && $(location.hash);
     if (t && t.tagName === "DETAILS") t.open = true;
@@ -106,208 +93,108 @@
   window.addEventListener("hashchange", openFromHash);
   openFromHash();
 
-  /* ---------- Gráfico de linhas: novos residentes (R1) ---------- */
+  /* ---------- Escopo: cadeado da Temporada ---------- */
   (function () {
-    var el = $("#chart-r1");
-    if (!el) return;
-    var years = [2018, 2019, 2020, 2021, 2022, 2023, 2024];
-    var series = [
-      { name: "Ortopedia e traumatologia", cls: "1", data: [852, 858, 826, 751, 804, 864, 948] },
-      { name: "Neurocirurgia", cls: "2", data: [131, 136, 133, 125, 136, 142, 141] }
-    ];
-    var W = 640, H = 340, m = { t: 24, r: 20, b: 34, l: 40 };
-    var max = 1000;
-    var x = function (i) { return m.l + (i * (W - m.l - m.r)) / (years.length - 1); };
-    var y = function (v) { return H - m.b - (v / max) * (H - m.t - m.b); };
-    var s = "";
-    [0, 250, 500, 750, 1000].forEach(function (v) {
-      s += '<line class="grid-l" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>';
-      s += '<text class="axis" x="' + (m.l - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + "</text>";
+    var btn = $(".scope-lock");
+    var body = $("#scopeTemporada");
+    if (!btn || !body) return;
+    btn.addEventListener("click", function () {
+      var opening = body.hidden;
+      body.hidden = !opening;
+      btn.setAttribute("aria-expanded", String(opening));
+      btn.classList.toggle("is-open", opening);
     });
-    years.forEach(function (yr, i) {
-      s += '<text class="axis" x="' + x(i) + '" y="' + (H - 10) + '" text-anchor="middle">' + yr + "</text>";
-    });
-    series.forEach(function (se) {
-      var d = se.data.map(function (v, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); }).join(" ");
-      var len = 0;
-      se.data.forEach(function (v, i) {
-        if (i) len += Math.hypot(x(i) - x(i - 1), y(v) - y(se.data[i - 1]));
-      });
-      s += '<path class="line s' + se.cls + '" style="--len:' + Math.ceil(len) + '" d="' + d + '"/>';
-      se.data.forEach(function (v, i) {
-        s += '<circle class="dot d' + se.cls + '" cx="' + x(i) + '" cy="' + y(v) + '" r="5"><title>' + se.name + " · " + years[i] + ": " + v + "</title></circle>";
-        s += '<text class="val" x="' + x(i) + '" y="' + (y(v) - 12) + '">' + v + "</text>";
-      });
-    });
-    el.setAttribute("viewBox", "0 0 " + W + " " + H);
-    el.innerHTML = s;
   })();
 
-  /* ---------- Hero: malha tridimensional animada com GSAP ---------- */
+  /* ---------- Benchmark: switcher de concorrentes ---------- */
   (function () {
-    var canvas = $(".hero-canvas");
-    if (!canvas || !canvas.getContext) return;
-    var ctx = canvas.getContext("2d");
-    var hero = canvas.parentElement;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var W = 0, H = 0;
+    var wrap = $("#bm");
+    if (!wrap) return;
+    var copies = $$(".bm-copy", wrap);
+    var items = $$(".bm-item", wrap);
+    var n = copies.length;
+    var current = 0;
 
-    /* estado controlado pelo GSAP */
-    var st = { rot: -0.5, tilt: 0.34, build: 0, scan: -1.2, px: 0, py: 0, alpha: 1 };
-
-    /* Geometria: um arco em malha, como uma placa de fixação curvada.
-       Abstrato de propósito: remete a implante, planejamento cirúrgico e leitura 3D. */
-    var COLS = 46, ROWS = 7, ARC = Math.PI * 1.25;
-    var pts = [];
-    for (var r = 0; r < ROWS; r++) {
-      for (var c = 0; c < COLS; c++) {
-        var u = c / (COLS - 1) - 0.5;
-        var v = r / (ROWS - 1) - 0.5;
-        var a = u * ARC;
-        var rad = 1 + 0.1 * Math.cos(a * 2) + v * 0.1;
-        pts.push({
-          x: Math.sin(a) * rad,
-          y: v * 0.62 + 0.16 * Math.cos(a * 1.5) - 0.05,
-          z: Math.cos(a) * rad - 0.35,
-          c: c, r: r,
-          hole: r % 2 === 1 && c % 4 === 2,
-          sx: 0, sy: 0, d: 0
-        });
-      }
+    function setStep(i) {
+      i = ((i % n) + n) % n;
+      if (i === current) return;
+      current = i;
+      copies.forEach(function (c, idx) { c.classList.toggle("is-active", idx === i); });
+      items.forEach(function (t, idx) {
+        var on = idx === i;
+        t.classList.toggle("is-active", on);
+        t.setAttribute("aria-selected", String(on));
+      });
     }
-    var P = function (c, r) { return pts[r * COLS + c]; };
-
-    function resize() {
-      W = hero.clientWidth; H = hero.clientHeight;
-      canvas.width = W * dpr; canvas.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw();
-    }
-
-    function project() {
-      var wide = W > 860;
-      var scale = Math.min(W, H) * (wide ? 0.5 : 0.48);
-      var cx = wide ? W * 0.72 : W * 0.6;
-      var cy = wide ? H * 0.4 : H * 0.3;
-      var ry = st.rot + st.px * 0.25, rx = st.tilt + st.py * 0.15;
-      var cyR = Math.cos(ry), syR = Math.sin(ry), cxR = Math.cos(rx), sxR = Math.sin(rx);
-      for (var i = 0; i < pts.length; i++) {
-        var p = pts[i];
-        var x = p.x * cyR + p.z * syR;
-        var z = -p.x * syR + p.z * cyR;
-        var y = p.y * cxR - z * sxR;
-        z = p.y * sxR + z * cxR;
-        var f = 3.2 / (3.2 + z);
-        p.sx = cx + x * scale * f;
-        p.sy = cy + y * scale * f;
-        p.d = f;
-      }
-    }
-
-    function draw() {
-      if (!W) return;
-      ctx.clearRect(0, 0, W, H);
-      project();
-      var visibleCols = st.build * (COLS + 6);
-      ctx.lineWidth = 1;
-      for (var r = 0; r < ROWS; r++) {
-        for (var c = 0; c < COLS; c++) {
-          var p = P(c, r);
-          var k = Math.max(0, Math.min(1, visibleCols - c));
-          if (k <= 0) continue;
-          var depth = Math.max(0, Math.min(1, (p.d - 0.7) / 0.6));
-          var u = c / (COLS - 1) * 2 - 1;
-          var glow = Math.max(0, 1 - Math.abs(u - st.scan) * 5);
-          var base = (0.1 + depth * 0.4) * k * st.alpha;
-          /* arestas */
-          ctx.strokeStyle = glow > 0.05
-            ? "rgba(140,180,0," + Math.min(1, base + glow * 0.6) + ")"
-            : "rgba(84,101,36," + base + ")";
-          ctx.beginPath();
-          if (c + 1 < COLS) { var q = P(c + 1, r); ctx.moveTo(p.sx, p.sy); ctx.lineTo(q.sx, q.sy); }
-          if (r + 1 < ROWS) {
-            var d1 = P(c, r + 1); ctx.moveTo(p.sx, p.sy); ctx.lineTo(d1.sx, d1.sy);
-            if ((c + r) % 2 === 0 && c + 1 < COLS) { var d2 = P(c + 1, r + 1); ctx.moveTo(p.sx, p.sy); ctx.lineTo(d2.sx, d2.sy); }
-          }
-          ctx.stroke();
-          /* nós */
-          var size = (p.hole ? 5.5 : 1.5) * p.d;
-          if (p.hole) {
-            ctx.beginPath();
-            ctx.arc(p.sx, p.sy, size, 0, 6.2832);
-            ctx.fillStyle = "rgba(249,251,230," + k + ")";
-            ctx.fill();
-            ctx.lineWidth = 1.5;
-            ctx.strokeStyle = glow > 0.05 ? "rgba(168,214,0," + (0.5 + glow * 0.5) * k + ")" : "rgba(84,101,36," + (0.25 + depth * 0.55) * k * st.alpha + ")";
-            ctx.stroke();
-            ctx.lineWidth = 1;
-            if (glow > 0.3) {
-              ctx.beginPath(); ctx.arc(p.sx, p.sy, size * 0.42, 0, 6.2832);
-              ctx.fillStyle = "rgba(193,244,28," + glow * k + ")"; ctx.fill();
-            }
-          } else {
-            ctx.beginPath();
-            ctx.arc(p.sx, p.sy, size + glow * 1.6, 0, 6.2832);
-            ctx.fillStyle = glow > 0.05 ? "rgba(168,214,0," + Math.min(1, 0.4 + glow) * k + ")" : "rgba(84,101,36," + (0.2 + depth * 0.6) * k * st.alpha + ")";
-            ctx.fill();
-          }
-        }
-      }
-      /* linha de leitura (scanner) com marcações de medida */
-      if (st.build >= 1 && st.scan > -1.05 && st.scan < 1.05) {
-        var ci = Math.max(0, Math.min(COLS - 1, Math.round((st.scan + 1) / 2 * (COLS - 1))));
-        var top = P(ci, 0), bot = P(ci, ROWS - 1);
-        var dx = bot.sx - top.sx, dy = bot.sy - top.sy;
-        ctx.strokeStyle = "rgba(168,214,0,0.55)";
-        ctx.setLineDash([3, 5]);
-        ctx.beginPath();
-        ctx.moveTo(top.sx - dx * 0.35, top.sy - dy * 0.35);
-        ctx.lineTo(bot.sx + dx * 0.35, bot.sy + dy * 0.35);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-    }
-
-    window.addEventListener("resize", resize);
-    resize();
-
-    var hasGsap = typeof window.gsap !== "undefined";
-    if (reduce || !hasGsap) {
-      st.build = 1; st.scan = 0.2; draw();
-      return;
-    }
-    var gsap = window.gsap;
-    gsap.ticker.add(draw);
-
-    /* entrada */
-    var tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-    tl.from(".hero .eyebrow", { y: 16, opacity: 0, duration: 0.7 })
-      .from(".hero h1 span", { yPercent: 110, opacity: 0, duration: 1.1, stagger: 0.12, ease: "expo.out" }, "-=0.4")
-      .from(".hero-meta .tag", { y: 12, opacity: 0, duration: 0.5, stagger: 0.07 }, "-=0.6")
-      .from(".hero-read", { y: 28, opacity: 0, duration: 0.9 }, "-=0.7")
-      .from(".door", { y: 40, opacity: 0, duration: 0.9, stagger: 0.12, clearProps: "transform,opacity" }, "-=0.6")
-      .to(st, { build: 1, duration: 2.6, ease: "power2.inOut" }, 0.1)
-      .fromTo(st, { rot: -1.1 }, { rot: -0.35, duration: 3.2, ease: "power2.out" }, 0);
-
-    /* movimento contínuo */
-    gsap.to(st, { rot: 0.35, duration: 16, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 3.2 });
-    gsap.to(st, { tilt: 0.22, duration: 9, ease: "sine.inOut", yoyo: true, repeat: -1 });
-    gsap.fromTo(st, { scan: -1.2 }, { scan: 1.2, duration: 5.5, ease: "none", repeat: -1, repeatDelay: 1.2, delay: 2.6 });
-
-    /* paralaxe com o ponteiro */
-    var toX = gsap.quickTo(st, "px", { duration: 1.2, ease: "power3.out" });
-    var toY = gsap.quickTo(st, "py", { duration: 1.2, ease: "power3.out" });
-    hero.addEventListener("pointermove", function (e) {
-      var b = hero.getBoundingClientRect();
-      toX((e.clientX - b.left) / b.width - 0.5);
-      toY((e.clientY - b.top) / b.height - 0.5);
+    items.forEach(function (t) {
+      t.addEventListener("click", function () { setStep(parseInt(t.dataset.i, 10)); });
     });
+  })();
 
-    /* pausa quando o hero sai da tela */
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (en) {
-        if (en[0].isIntersecting) gsap.ticker.add(draw); else gsap.ticker.remove(draw);
-      }).observe(hero);
+  /* ---------- Linha do tempo: narrativa por scroll (sticky, cardbox único) ---------- */
+  (function () {
+    var wrap = $("#tl2");
+    if (!wrap || reduce) return;
+    var steps = $$(".tl2-step", wrap);
+    var photos = $$(".tl2-photo", wrap);
+    var ghost = $(".tl2-ghost", wrap);
+    var counter = $(".tl2-counter b", wrap);
+    var fill = $(".tl2-progress span", wrap);
+    var n = steps.length;
+    if (!n) return;
+    var vhStep = 0.7; /* vh percorridos por etapa */
+
+    function setHeight() {
+      var vh = window.innerHeight;
+      wrap.style.height = (vh + (n - 1) * vh * vhStep) + "px";
     }
+    setHeight();
+    window.addEventListener("resize", setHeight);
+
+    var current = -1;
+    function setStep(i) {
+      i = Math.max(0, Math.min(n - 1, i));
+      if (i === current) return;
+      current = i;
+      steps.forEach(function (s, idx) { s.classList.toggle("is-active", idx === i); });
+      photos.forEach(function (m, idx) { m.classList.toggle("is-active", idx === i); });
+      if (ghost) ghost.textContent = steps[i].querySelector(".tl2-year").textContent;
+      if (counter) counter.textContent = String(i + 1).padStart(2, "0");
+    }
+    setStep(0);
+
+    function onScroll() {
+      var r = wrap.getBoundingClientRect();
+      var total = r.height - window.innerHeight;
+      var progress = total > 0 ? Math.min(Math.max(-r.top, 0), total) / total : 0;
+      if (fill) fill.style.setProperty("--p", progress);
+      setStep(Math.round(progress * (n - 1)));
+    }
+    var ticking = false;
+    window.addEventListener("scroll", function () {
+      if (!ticking) { ticking = true; requestAnimationFrame(function () { onScroll(); ticking = false; }); }
+    }, { passive: true });
+    onScroll();
+  })();
+
+  /* ---------- Hero: entrada com GSAP, fundo é a foto (.hero-bg) ---------- */
+  (function () {
+    var hero = $(".hero");
+    if (!hero) return;
+    var hasGsap = typeof window.gsap !== "undefined";
+    if (reduce || !hasGsap) return;
+    var gsap = window.gsap;
+    var targets = [".hero .kicker", ".hero h1", ".hero-read", ".door"];
+    /* rede de segurança: se a aba estiver em segundo plano (ou o ticker não rodar),
+       garante que o conteúdo do hero continue visível, nunca travado em opacity:0 */
+    var safety = setTimeout(function () {
+      gsap.set(targets.join(","), { clearProps: "opacity,transform" });
+    }, 2500);
+    gsap.timeline({ defaults: { ease: "power3.out" }, onComplete: function () { clearTimeout(safety); } })
+      .from(".hero-bg", { scale: 1.1, duration: 1.8, ease: "power2.out" }, 0)
+      .from(".hero .kicker", { y: 16, opacity: 0, duration: 0.7 }, 0.2)
+      .from(".hero h1", { y: 24, opacity: 0, duration: 1.1, ease: "expo.out" }, "-=0.4")
+      .from(".hero-read", { y: 28, opacity: 0, duration: 0.9 }, "-=0.7")
+      .from(".door", { y: 32, opacity: 0, duration: 0.8, stagger: 0.12, clearProps: "transform,opacity" }, "-=0.6");
   })();
 })();
